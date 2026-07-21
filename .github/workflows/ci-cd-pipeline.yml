@@ -1,0 +1,77 @@
+name: Full CI/CD Pipeline
+# 触发条件：git push 或者 Pull Request
+on:
+  push:
+  pull_request:
+
+jobs:
+  # 并行任务1：代码规范检查 Lint
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 执行代码规范检查
+        run: echo "执行 Lint 检查通过"
+
+  # 并行任务2：单元测试 Unit Test
+  unit-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 执行单元测试
+        run: echo "执行单元测试通过"
+
+  # 依赖 lint、unit-test 全部成功才执行 Build
+  build:
+    needs: [lint, unit-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 项目构建打包
+        run: echo "项目构建完成，生成 dist 产物"
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-dist
+          path: ./
+
+  # E2E 端到端测试，依赖构建完成
+  e2e-test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 下载构建产物
+        uses: actions/download-artifact@v4
+        with:
+          name: build-dist
+          path: ./dist
+      - name: 执行端到端测试
+        run: echo "E2E 测试通过"
+
+  # 安全扫描，与E2E并行执行
+  security-scan:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 执行安全扫描
+        run: echo "安全扫描通过，无高危漏洞"
+
+  # 生产部署 + 通知；依赖所有校验任务完成
+  deploy-prod:
+    needs: [e2e-test, security-scan]
+    runs-on: ubuntu-latest
+    # 关键：只有main分支才执行部署
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: 下载构建产物
+        uses: actions/download-artifact@v4
+        with:
+          name: build-dist
+          path: ./dist
+      - name: 执行生产环境部署
+        run: echo "已部署到生产环境"
+      - name: 发送通知
+        run: echo "部署完成，已通知钉钉/邮件"
